@@ -1,0 +1,13 @@
+.gradle
+build/
+*.idea/
+*.iml
+*.log
+tmp-migration
+
+out
+.DS_Store
+bin
+.vscode
+.claude/issues
+.claude/sessions

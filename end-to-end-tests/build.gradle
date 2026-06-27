@@ -1,0 +1,56 @@
+apply plugin: EndToEndTestsPlugin
+
+def copyDockerfiles = tasks.register("copyDockerfiles", Copy) {
+    from(project.rootDir)
+    include("customer-service/customer-service-main/Dockerfile", "order-service/order-service-main/Dockerfile", "api-gateway-service/api-gateway-service-main/Dockerfile")
+    into(project.layout.buildDirectory.dir("generated/sources/dockerfiles"))
+}
+
+// Create a dependency on the Dockerfiles without using them
+
+sourceSets {
+    endToEndTest {
+        resources.srcDir copyDockerfiles
+    }
+}
+
+dependencies {
+    testImplementation "io.eventuate.examples.common:eventuate-examples-common-money-jakarta9:$eventuateCommonExamplesVersion"
+
+    testImplementation "org.springframework.boot:spring-boot-starter-web"
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+
+    testImplementation "io.eventuate.util:eventuate-util-test"
+
+    endToEndTestImplementation "io.eventuate.platform.testcontainer.support:eventuate-platform-testcontainer-support-service:$eventuatePlatformTestContainerSupportVersion"
+    endToEndTestImplementation "io.eventuate.cdc:eventuate-cdc-testcontainers"
+    endToEndTestImplementation "io.eventuate.common:eventuate-common-testcontainers"
+    endToEndTestImplementation "io.eventuate.messaging.kafka:eventuate-messaging-kafka-testcontainers"
+    endToEndTestImplementation "org.springframework.boot:spring-boot-starter-thymeleaf"
+}
+
+endToEndTest.dependsOn(":customer-service:customer-service-main:assemble", ":order-service:order-service-main:assemble", ":api-gateway-service:api-gateway-service-main:assemble")
+check.shouldRunAfter(":customer-service:customer-service-main:check")
+check.shouldRunAfter(":order-service:order-service-main:check")
+check.shouldRunAfter(":api-gateway-service:api-gateway-service-main:check")
+
+endToEndTest {
+    if (project.hasProperty('endToEndTestMode'))
+        systemProperty "endToEndTestMode", endToEndTestMode
+
+}
+
+for (def dbType  in ["MySql", "Postgres"]) {
+    def springProfilesActive = dbType.toLowerCase()
+    tasks.register("runApplication${dbType}", JavaExec) {
+        description = "Run the application services and the required infrastructure services"
+        classpath = sourceSets.endToEndTest.runtimeClasspath
+        mainClass = "io.eventuate.examples.tram.sagas.customersandorders.application.CustomersAndOrdersMain"
+        systemProperty "logback.debug", "true"
+        systemProperty "eventuate.servicecontainer.serviceimage.version", version
+        systemProperty "server.port", "0"
+        systemProperty "spring.profiles.active", springProfilesActive
+        dependsOn(":customer-service:customer-service-main:assemble", ":order-service:order-service-main:assemble", ":api-gateway-service:api-gateway-service-main:assemble")
+    }
+}
+
